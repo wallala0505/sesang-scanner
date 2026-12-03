@@ -7,18 +7,19 @@ const rows=await kalshiAll();
 const signals=[],newHist={};
 for(const r of rows){
   const h=(hist[r.tk]||[]).filter(x=>now-x[0]<=2*3600e3);
-  if(r.oi>=C.minLiquidityUSD/4||r.v24>=C.minLiquidityUSD/4){h.push([now,r.p]);newHist[r.tk]=h.slice(-30)}
+  if(r.oi>=C.minLiquidityUSD/4||r.v24>=C.minLiquidityUSD/4||(C.themeSeries&&C.themeSeries.series.some(p=>r.ev.startsWith(p)))){h.push([now,r.p]);newHist[r.tk]=h.slice(-30)}
   if(noise.test(r.q+' '+r.opt))continue;
   if(r.close&&(new Date(r.close)-now)/3600e3<C.minHoursToClose)continue;
-  const liq=Math.max(r.oi,r.v24),text=(r.q+' '+r.opt).toLowerCase(),interested=kw.some(k=>text.includes(k)),f=interested?C.interestBoostFactor:1;
-  if(liq<C.minLiquidityUSD*f)continue;
-  if(r.v24<(C.minVolume24hUSD??2000))continue; // 거래가 거의 없는 마켓의 호가 튐 제외
+  const theme=C.themeSeries&&C.themeSeries.series.some(p=>(r.series||'').startsWith(p)||r.ev.startsWith(p));
+  const liq=Math.max(r.oi,r.v24),text=(r.q+' '+r.opt).toLowerCase(),interested=theme||kw.some(k=>text.includes(k)),f=interested?C.interestBoostFactor:1;
+  if(liq<(theme?C.themeSeries.minLiquidityUSD:C.minLiquidityUSD*f))continue;
+  if(r.v24<(theme?C.themeSeries.minVolume24hUSD:(C.minVolume24hUSD??2000)))continue; // 거래가 거의 없는 마켓의 호가 튐 제외
   const at=ms=>{let b=null;for(const x of h){if(now-x[0]>=ms*0.8&&now-x[0]<=ms*1.6)b=x}return b};
   const p5=at(5*60e3),p60=at(60*60e3);
   const d5=p5?Math.round((r.p-p5[1])*100):null,d60=p60?Math.round((r.p-p60[1])*100):null;
   const why=[];
   if(d5!=null&&Math.abs(d5)>=C.move5mPP*f)why.push(`5분 ${d5>0?'+':''}${d5}%p`);
-  if(d60!=null&&Math.abs(d60)>=C.move60mPP*f)why.push(`1시간 ${d60>0?'+':''}${d60}%p`);
+  if(d60!=null&&Math.abs(d60)>=(theme?C.themeSeries.move60mPP:C.move60mPP*f))why.push(`1시간 ${d60>0?'+':''}${d60}%p`);
   if(!why.length)continue;
   const lastEv=alerted['EV:'+r.ev],last=alerted[r.tk];
   if(lastEv&&now-lastEv.ts<C.realertHours*3600e3&&!(last&&Math.abs(r.p-last.p)>=0.08))continue;
