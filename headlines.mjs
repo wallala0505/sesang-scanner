@@ -5,7 +5,8 @@ const S=JSON.parse(fs.readFileSync(ROOT+'sources.json','utf8'));
 const seen=load('state/seen_headlines.json',{}),first=!Object.keys(seen).length,now=Date.now();
 const kw=C.interestKeywords.map(s=>s.toLowerCase().trim()).concat(['breaking','urgent','halt','default','downgrade','resign','ceasefire','sanction','invasion','strike','emergency','bankrupt','sec ','doj','probe','fraud','short']);
 const items=[];
-const push=(src,arr,filter)=>{for(const x of arr){if(!x.text||seen[x.id])continue;seen[x.id]=now;const t=(x.text+' '+(x.summary||'')).toLowerCase();if(!filter||kw.some(k=>t.includes(k))||/🚨/.test(x.text))items.push({src,text:x.text.slice(0,400),time:x.time,url:x.url})}};
+const known=load('state/seen_sources.json',{});
+const push=(src,arr,filter)=>{if(!first&&!known[src]&&!arr.some(x=>seen[x.id])){for(const x of arr)if(x.text)seen[x.id]=now;known[src]=now;console.log('baseline new source',src,arr.length);return}known[src]=known[src]||now;for(const x of arr){if(!x.text||seen[x.id])continue;seen[x.id]=now;const t=(x.text+' '+(x.summary||'')).toLowerCase();if(!filter||kw.some(k=>t.includes(k))||/🚨/.test(x.text))items.push({src,text:x.text.slice(0,400),time:x.time,url:x.url})}};
 for(const t of S.telegram){try{push(t.label,(await tgChannel(t.name)).slice(-30),t.filter)}catch(e){console.log('tg fail',t.name)}}
 for(const f of S.rss){try{push(f.label,(await rss(f.url)).slice(0,15),f.filter)}catch(e){console.log('rss fail',f.label)}}
 // EDGAR 8-K: 회계/감사 경고(4.01 감사인 교체, 4.02 재무제표 신뢰 불가) 전체 + 관심 기업의 경영진 변동(5.02)/상장폐지 통지(3.01)
@@ -16,7 +17,7 @@ try{const ed=await rss('https://www.sec.gov/cgi-bin/browse-edgar?action=getcurre
 const minute=new Date().getUTCMinutes();
 if(minute<6||first){for(const g of S.gnews){try{push(g.label,(await news(g.q,6)).map(h=>({id:'gn:'+h,text:h,time:'',url:''})),false)}catch{}}}// 구글뉴스는 시간당 1회
 for(const k of Object.keys(seen))if(now-seen[k]>4*86400e3)delete seen[k];
-save('state/seen_headlines.json',seen);
+save('state/seen_headlines.json',seen);save('state/seen_sources.json',known);
 if(first){console.log('HEADLINES first run: baseline',Object.keys(seen).length);process.exit(0)}// 첫 실행은 기준선만 저장
 if(!items.length){console.log('NO_HEADLINE');process.exit(0)}
 const markets=load('state/top_markets.json',[]);
